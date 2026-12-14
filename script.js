@@ -91,25 +91,41 @@ document.addEventListener('DOMContentLoaded', () => {
     // ------------------------------------------------------------------
     // 3. SHARING
     // ------------------------------------------------------------------
-    async function shareOrCopy(text, noteEl) {
+    // The button itself shows what happened (turns green with a check), plus a line under it.
+    function flashButton(btn, label) {
+        if (!btn.dataset.label) btn.dataset.label = btn.textContent;
+        clearTimeout(btn._flashTimer);
+        btn.textContent = label;
+        btn.classList.remove('copied');
+        void btn.offsetWidth; // restart the pop animation
+        btn.classList.add('copied');
+        btn._flashTimer = setTimeout(() => {
+            btn.textContent = btn.dataset.label;
+            btn.classList.remove('copied');
+        }, 2500);
+    }
+
+    async function shareOrCopy(text, noteEl, btn) {
         const data = { title: 'Is Fern Hill Road Flooded?', text: text, url: PAGE_URL };
+        if (noteEl) noteEl.textContent = '';
         if (navigator.share) {
-            try { await navigator.share(data); return; }
+            try { await navigator.share(data); flashButton(btn, '\u2713 Thanks for sharing'); return; }
             catch (e) { if (e && e.name === 'AbortError') return; }
         }
         try {
             await navigator.clipboard.writeText(text + ' ' + PAGE_URL);
-            if (noteEl) noteEl.textContent = 'Link copied. Paste it anywhere.';
+            flashButton(btn, '\u2713 Link copied');
+            if (noteEl) noteEl.textContent = 'Paste it anywhere: a text, Facebook, an email.';
         } catch (e) {
             if (noteEl) noteEl.textContent = 'Copy this link: ' + PAGE_URL;
         }
     }
-    const shareNote = document.getElementById('share-note');
-    document.getElementById('share-btn').addEventListener('click', () => {
+    const shareBtn = document.getElementById('share-btn');
+    shareBtn.addEventListener('click', () => {
         const text = flooded
             ? 'Is Fern Hill Road flooded? Yes. Live cams here:'
             : 'Is Fern Hill Road flooded? Not right now. Live cams here:';
-        shareOrCopy(text, shareNote);
+        shareOrCopy(text, document.getElementById('share-note'), shareBtn);
     });
 
     // ------------------------------------------------------------------
@@ -146,6 +162,7 @@ document.addEventListener('DOMContentLoaded', () => {
     let banner = null; // { text, until }
     let shownBanners = {};
     let losses = 0;
+    let sink = null; // { reason, t, bubbles, rings, pushDir } while the car goes under
 
     const isTouch = window.matchMedia('(pointer: coarse)').matches;
     const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -173,7 +190,7 @@ document.addEventListener('DOMContentLoaded', () => {
         car.x = 130; car.vx = 0; car.tilt = 0;
         obstacles = []; ripples = [];
         nextLogAt = 2.5; currentDir = Math.random() < 0.5 ? -1 : 1; gustTimer = 0;
-        steer = 0; keysHeld.left = keysHeld.right = false; banner = null; shownBanners = {};
+        steer = 0; keysHeld.left = keysHeld.right = false; banner = null; shownBanners = {}; sink = null;
         makeDucks();
     }
 
@@ -238,8 +255,9 @@ document.addEventListener('DOMContentLoaded', () => {
         closeGame();
         document.getElementById('signup').scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
-    document.getElementById('modal-share-btn').addEventListener('click', () => {
-        shareOrCopy('I turned around on Fern Hill Road. Can you?', document.getElementById('modal-share-note'));
+    const modalShareBtn = document.getElementById('modal-share-btn');
+    modalShareBtn.addEventListener('click', () => {
+        shareOrCopy('I turned around on Fern Hill Road. Can you?', document.getElementById('modal-share-note'), modalShareBtn);
     });
 
     // Keyboard: the most recent arrow held wins; releasing it falls back to the other if still held.
@@ -286,9 +304,10 @@ document.addEventListener('DOMContentLoaded', () => {
         const dt = lastTs ? Math.min(0.05, (ts - lastTs) / 1000) : 0;
         lastTs = ts;
         if (state === 'playing') update(dt);
+        if (state === 'sinking') updateSinking(dt);
         updateDecor(dt);
         draw();
-        if (state === 'intro' || state === 'playing') rafId = requestAnimationFrame(loop);
+        if (state === 'intro' || state === 'playing' || state === 'sinking') rafId = requestAnimationFrame(loop);
     }
 
     function update(dt) {
@@ -349,6 +368,78 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         }
         if (depth >= SWEPT_DEPTH) return lose('swept');
+    }
+
+    // The car goes under (about 1.8 s) before the loss screen.
+    const SINK_TIME = reduceMotion ? 0.6 : 1.8;
+    function startSinking(reason) {
+        state = 'sinking';
+        steer = 0;
+        keysHeld.left = keysHeld.right = false;
+        banner = null;
+        turnBtn.disabled = true;
+        turnBtn.textContent = 'TOO LATE.';
+        const pushDir = car.x + car.w / 2 < W / 2 ? -1 : 1;
+        sink = { reason: reason, t: 0, bubbles: [], rings: [], nextBubble: 0, nextRing: 0, pushDir: pushDir };
+        gameLive.textContent = 'Your car is sinking.';
+    }
+
+    function updateSinking(dt) {
+        sink.t += dt;
+        const k = Math.min(1, sink.t / SINK_TIME);
+        // How the car moves while it goes under
+        if (sink.reason === 'ditch') {
+            car.x += sink.pushDir * 40 * (1 - k) * dt;    // slides on into the ditch, slowing down
+            car.tilt += sink.pushDir * 0.5 * (1 - k) * dt;
+        } else if (sink.reason === 'swept') {
+            car.x += currentDir * 70 * dt;                // carried off by the current
+            car.tilt += currentDir * 1.2 * dt;
+        } else {
+            car.tilt = Math.sin(sink.t * 9) * 0.04 * (1 - k); // stalled: a shudder, then still
+        }
+        // Bubbles and rings
+        sink.nextBubble -= dt;
+        if (sink.nextBubble <= 0 && k < 0.95) {
+            sink.nextBubble = 0.05;
+            sink.bubbles.push({ x: car.x + car.w / 2 + (Math.random() - 0.5) * car.w, y: car.y + car.h / 2 + (Math.random() - 0.5) * car.h * 0.6,
+                r: 2 + Math.random() * 4, vy: -30 - Math.random() * 40, life: 0 });
+        }
+        for (const b of sink.bubbles) { b.y += b.vy * dt; b.life += dt; }
+        sink.bubbles = sink.bubbles.filter((b) => b.life < 0.9);
+        sink.nextRing -= dt;
+        if (sink.nextRing <= 0) {
+            sink.nextRing = 0.45;
+            sink.rings.push({ x: car.x + car.w / 2, y: car.y + car.h / 2, life: 0 });
+        }
+        for (const r of sink.rings) r.life += dt;
+        sink.rings = sink.rings.filter((r) => r.life < 1.4);
+        // Ripples drift slowly past
+        for (const r of ripples) r.y += 15 * dt;
+
+        if (sink.t >= SINK_TIME) showLoss(sink.reason);
+    }
+
+    function drawSinkEffects() {
+        if (!sink) return;
+        for (const r of sink.rings) {
+            const a = 0.5 * (1 - r.life / 1.4);
+            ctx.strokeStyle = 'rgba(255,255,255,' + a + ')';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.ellipse(r.x, r.y, 20 + r.life * 45, (20 + r.life * 45) * 0.6, 0, 0, Math.PI * 2);
+            ctx.stroke();
+        }
+        for (const b of sink.bubbles) {
+            ctx.strokeStyle = 'rgba(255,255,255,' + (0.8 * (1 - b.life / 0.9)) + ')';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2); ctx.stroke();
+        }
+        if (sink.t > 0.5) {
+            ctx.fillStyle = 'rgba(255,255,255,' + Math.min(0.9, (sink.t - 0.5) * 2) + ')';
+            ctx.font = 'bold 14px "Courier New", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('glub glub', car.x + car.w / 2, car.y - 18);
+        }
     }
 
     function updateDecor(dt) {
@@ -462,9 +553,12 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function drawCar() {
+        const k = sink ? Math.min(1, sink.t / SINK_TIME) : 0; // 0 = afloat, 1 = under
         ctx.save();
         ctx.translate(car.x + car.w / 2, car.y + car.h / 2);
         ctx.rotate(car.tilt);
+        ctx.scale(1 - 0.3 * k, 1 - 0.3 * k);    // smaller as it goes down
+        ctx.globalAlpha = 1 - 0.7 * k;           // and fainter under the water
         const w = car.w, h = car.h;
         // Water line around the car once it's deep
         if (depth >= 6) {
@@ -479,7 +573,13 @@ document.addEventListener('DOMContentLoaded', () => {
         roundRect(-w / 2 + 6, h / 2 - 18, w - 12, 10, 3); ctx.fill();  // rear window
         ctx.fillStyle = '#fff59d';
         ctx.fillRect(-w / 2 + 4, -h / 2 + 1, 8, 4); ctx.fillRect(w / 2 - 12, -h / 2 + 1, 8, 4); // headlights
+        if (k > 0) {                              // muddy water closing over it
+            ctx.globalAlpha = 0.65 * k;
+            ctx.fillStyle = '#2b3e50';
+            roundRect(-w / 2 - 2, -h / 2 - 2, w + 4, h + 4, 9); ctx.fill();
+        }
         ctx.restore();
+        drawSinkEffects();
     }
 
     function drawDuck(d) {
@@ -553,6 +653,10 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function lose(reason) {
+        startSinking(reason);
+    }
+
+    function showLoss(reason) {
         state = 'over';
         losses++;
         steer = 0;
