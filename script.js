@@ -155,6 +155,7 @@ document.addEventListener('DOMContentLoaded', () => {
     let state = 'off'; // off | intro | playing | over
     let t = 0, lastTs = 0, depth = 0, distance = 0;
     let obstacles = [], ducks = [], ripples = [];
+    let roadDucks = [], feathers = [], duckPopup = null, nextDuckAt = 0; // ducks on the roadway (harmless to the car)
     let nextLogAt = 0, currentDir = 1, gustTimer = 0;
     let steer = 0; // -1 left, 0 none, 1 right
     const keysHeld = { left: false, right: false };
@@ -189,6 +190,7 @@ document.addEventListener('DOMContentLoaded', () => {
         t = 0; depth = depthAt(0); distance = 0;
         car.x = 130; car.vx = 0; car.tilt = 0;
         obstacles = []; ripples = [];
+        roadDucks = []; feathers = []; duckPopup = null; nextDuckAt = 1.5;
         nextLogAt = 2.5; currentDir = Math.random() < 0.5 ? -1 : 1; gustTimer = 0;
         steer = 0; keysHeld.left = keysHeld.right = false; banner = null; shownBanners = {}; sink = null;
         makeDucks();
@@ -353,6 +355,26 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         obstacles = obstacles.filter((o) => o.y < H + 40);
 
+        // Ducks on the roadway: hitting one makes a puff of feathers, nothing else
+        if (t >= nextDuckAt) {
+            roadDucks.push({ x: ROAD_LEFT + 14 + Math.random() * (ROAD_RIGHT - ROAD_LEFT - 28), y: -20,
+                bob: Math.random() * Math.PI * 2, dir: Math.random() < 0.5 ? -1 : 1 });
+            nextDuckAt = t + 2.2 + Math.random() * 2.5;
+        }
+        for (const d of roadDucks) {
+            d.y += speed * dt * 1.2;
+            d.x += (currentDir * push * 0.6 + d.dir * 8) * dt; // drifts, paddles a little
+        }
+        for (const d of roadDucks) {
+            if (!d.hit && d.x + 12 > car.x && d.x - 12 < car.x + car.w && d.y + 7 > car.y && d.y - 9 < car.y + car.h) {
+                d.hit = true;
+                featherPuff(d.x, d.y);
+                duckPopup = { x: d.x, y: d.y - 80, life: 0 }; // above the puff, so the feathers show
+                gameLive.textContent = "You monster, you've just killed a duck";
+            }
+        }
+        roadDucks = roadDucks.filter((d) => !d.hit && d.y < H + 20);
+
         // Ripples
         if (Math.random() < dt * 6) ripples.push({ x: Math.random() * W, y: -10, r: 6 + Math.random() * 10 });
         for (const r of ripples) r.y += speed * dt * 1.2;
@@ -442,6 +464,26 @@ document.addEventListener('DOMContentLoaded', () => {
             if (state === 'playing') d.y += 20 * dt;
             if (d.y > H + 20) d.y = -20;
         }
+        for (const d of roadDucks) d.bob += dt * 3;
+        for (const f of feathers) {
+            f.x += f.vx * dt; f.y += f.vy * dt;
+            f.vx *= Math.pow(0.15, dt); f.vy = f.vy * Math.pow(0.15, dt) + 25 * dt; // burst, then drift down
+            f.rot += f.vr * dt; f.life += dt;
+        }
+        feathers = feathers.filter((f) => f.life < 1.3);
+        if (duckPopup) {
+            duckPopup.life += dt;
+            if (duckPopup.life > 2.2) duckPopup = null;
+        }
+    }
+
+    function featherPuff(x, y) {
+        const colors = ['#ffffff', '#f1ece2', '#8d6e63', '#6d4c41', '#2e7d32'];
+        for (let i = 0; i < 26; i++) {
+            const a = Math.random() * Math.PI * 2, v = 80 + Math.random() * 140;
+            feathers.push({ x: x, y: y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, rot: Math.random() * 6,
+                vr: (Math.random() - 0.5) * 8, life: 0, color: colors[i % colors.length] });
+        }
     }
 
     // --- Drawing ---
@@ -482,6 +524,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         // Ducks (they love this)
         for (const d of ducks) drawDuck(d);
+        for (const d of roadDucks) drawDuck(d);
 
         // Logs
         for (const o of obstacles) {
@@ -497,6 +540,16 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         drawCar();
+
+        // Feathers
+        for (const f of feathers) {
+            ctx.save();
+            ctx.globalAlpha = Math.max(0, 1 - f.life / 1.3);
+            ctx.translate(f.x, f.y); ctx.rotate(f.rot);
+            ctx.fillStyle = f.color;
+            ctx.beginPath(); ctx.ellipse(0, 0, 7, 3, 0, 0, Math.PI * 2); ctx.fill();
+            ctx.restore();
+        }
 
         // Depth gauge
         ctx.fillStyle = 'rgba(0,0,0,0.55)';
@@ -527,6 +580,21 @@ document.addEventListener('DOMContentLoaded', () => {
             ctx.font = 'bold 13px "Courier New", monospace';
             ctx.textAlign = 'center';
             wrapText(banner.text, W / 2, 211, W - 20, 16);
+        }
+
+        // Duck popup: rises and fades
+        if (duckPopup) {
+            const a = duckPopup.life < 1.6 ? 1 : Math.max(0, 1 - (duckPopup.life - 1.6) / 0.6);
+            const y = Math.max(70, duckPopup.y - duckPopup.life * 25);
+            ctx.save();
+            ctx.globalAlpha = a;
+            ctx.fillStyle = 'rgba(0,0,0,0.75)';
+            ctx.fillRect(20, y - 18, W - 40, 44);
+            ctx.fillStyle = '#fff';
+            ctx.font = 'bold 13px "Courier New", monospace';
+            ctx.textAlign = 'center';
+            wrapText("You monster, you've just killed a duck", W / 2, y, W - 60, 16);
+            ctx.restore();
         }
 
         // Intro card
