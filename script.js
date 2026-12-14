@@ -165,7 +165,7 @@ document.addEventListener('DOMContentLoaded', () => {
         'That duck had a family',
         'Stop running over innocent birds',
         'Not very "feathered friends" of you',
-        'That duck was a piller of their community'
+        'That duck was a pillar of their community'
     ];
     function nextDuckLine() {
         if (ducksKilled === 1) return FIRST_DUCK_LINE;
