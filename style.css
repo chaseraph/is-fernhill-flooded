@@ -60,6 +60,7 @@ h1 {
 .main-image-wrapper img {
     width: 100%;
     max-width: 600px;
+    height: auto;
     border-radius: 8px;
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
     border: 5px solid white;
@@ -200,6 +201,7 @@ footer a {
 
 #game-container {
     position: relative;
+    scroll-margin-top: 22px;
     margin: 20px auto;
     width: 300px;
     /* Fixed canvas width */
@@ -228,14 +230,15 @@ canvas {
 
 #close-game-btn {
     position: absolute;
-    top: -10px;
-    right: -10px;
+    top: -16px;
+    right: -16px;
     background: red;
     color: white;
     border: 2px solid white;
     border-radius: 50%;
-    width: 30px;
-    height: 30px;
+    width: 44px;
+    height: 44px;
+    font-size: 1rem;
     font-weight: bold;
     cursor: pointer;
 }
@@ -286,4 +289,216 @@ canvas {
     color: white;
     font-family: 'Courier New', Courier, monospace;
     cursor: pointer;
+}
+/* --- 2026-12 UPGRADE --- */
+.status-since {
+    margin: 0 0 20px;
+    font-size: 1rem;
+    color: #555;
+}
+
+.days-since {
+    margin: 18px auto 0;
+    font-size: 1.05rem;
+}
+
+.days-since strong {
+    font-size: 1.4rem;
+    color: #2e7d32;
+}
+
+.share-btn {
+    background: var(--brand-red);
+    color: #fff;
+    border: 0;
+    border-radius: 6px;
+    padding: 12px 22px;
+    font-family: inherit;
+    font-weight: 700;
+    font-size: 1rem;
+    cursor: pointer;
+}
+
+.share-btn:hover {
+    background: #6f1a1a;
+}
+
+.share-note {
+    min-height: 1.2em;
+    font-size: 0.85rem;
+    color: #555;
+    margin: 8px 0 0;
+}
+
+.subscribe-section {
+    margin-top: 40px;
+    padding: 30px 20px 10px;
+    background: #f4f1ea;
+    border-radius: 8px;
+}
+
+.subscribe-section h3 {
+    margin: 0 0 6px;
+    font-size: 1.3rem;
+}
+
+.subscribe-pitch {
+    margin: 0 0 10px;
+    color: #444;
+}
+
+.signup-embed {
+    height: 40vmin;
+    min-height: 360px;
+    width: 100%;
+    max-width: 600px;
+    margin: 0 auto;
+}
+
+/* Canvas is drawn at screen resolution; keep its on-page size at 300x500 */
+/* Fits a short phone screen: shrinks so the car and TURN AROUND stay in view */
+#gameCanvas {
+    width: min(300px, 100%, calc((100vh - 190px) * 0.6));
+    width: min(300px, 100%, calc((100svh - 190px) * 0.6));
+    min-width: 180px;
+    height: auto;
+    aspect-ratio: 300 / 500;
+}
+
+#gameCanvas.playing {
+    touch-action: none;
+}
+
+.sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+}
+
+.modal-content:focus {
+    outline: none;
+}
+
+.game-controls {
+    display: flex;
+    gap: 8px;
+    margin-top: 10px;
+}
+
+.game-controls button {
+    flex: 1;
+    padding: 12px 6px;
+    font-family: 'Courier New', Courier, monospace;
+    font-weight: bold;
+    font-size: 0.95rem;
+    cursor: pointer;
+    border-radius: 4px;
+}
+
+.drive-btn {
+    background: #333;
+    color: #fff;
+    border: 2px solid #777;
+}
+
+.turn-btn {
+    background: #fbc02d;
+    color: #000;
+    border: 2px solid #000;
+}
+
+.turn-btn:disabled {
+    background: #555;
+    color: #bbb;
+    border-color: #444;
+    cursor: not-allowed;
+}
+
+.modal-content {
+    max-height: 90vh;
+    overflow-y: auto;
+    box-sizing: border-box;
+}
+
+#modal-title {
+    margin-top: 0;
+    font-size: 1.8rem;
+}
+
+.modal-stats {
+    color: #ccc;
+    font-size: 0.9rem;
+}
+
+.modal-fact {
+    border-top: 1px dashed #777;
+    border-bottom: 1px dashed #777;
+    padding: 6px 0;
+    margin: 12px 0;
+    font-size: 0.85rem;
+}
+
+.modal-fact p {
+    margin: 6px 0;
+}
+
+.fact-source {
+    color: #aaa;
+    font-size: 0.75rem;
+}
+
+.fact-source a {
+    color: #ffeb3b;
+}
+
+.modal-lesson {
+    font-weight: bold;
+    color: #ffeb3b;
+}
+
+.modal-hint {
+    color: #fbc02d;
+    font-style: italic;
+}
+
+#modal-share-btn,
+#modal-signup-btn {
+    display: block;
+    width: 100%;
+    margin: 10px 0;
+    padding: 10px;
+    font-family: 'Courier New', Courier, monospace;
+    font-weight: bold;
+    cursor: pointer;
+}
+
+#modal-share-btn {
+    background: #fbc02d;
+    color: #000;
+    border: 1px solid #fbc02d;
+}
+
+#modal-signup-btn {
+    background: #fff;
+    color: #000;
+    border: 1px solid #fff;
+}
+
+#modal-share-btn.hidden {
+    display: none;
+}
+
+.confetti-layer {
+    position: fixed;
+    inset: 0;
+    width: 100vw;
+    height: 100vh;
+    pointer-events: none;
+    z-index: 1001;
+    background: transparent;
+    border: 0;
+    margin: 0;
 }

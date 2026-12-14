@@ -1,201 +1,646 @@
 document.addEventListener('DOMContentLoaded', () => {
-    // 1. Set the Date
-    const dateOptions = { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' };
-    document.getElementById('current-date').textContent = new Date().toLocaleDateString('en-US', dateOptions);
+    const PAGE_URL = 'https://isfernhillflooded.newsinthegrove.com/';
+    const NWS_URL = 'https://www.weather.gov/safety/flood-turn-around-dont-drown';
+    const TZ = 'America/Los_Angeles';
 
-    // 2. Handle the "Flooded" Logic
+    // ------------------------------------------------------------------
+    // 1. STATUS
+    // ------------------------------------------------------------------
     const statusText = document.getElementById('status-text');
+    const statusSince = document.getElementById('status-since');
     const statusImage = document.getElementById('status-image');
+    const statusChanged = document.getElementById('status-changed');
+    const daysSince = document.getElementById('days-since');
 
-    if (typeof CONFIG !== 'undefined') {
-        if (CONFIG.isFlooded) {
-            statusText.textContent = "YES";
-            statusText.classList.add('yes');
-            statusText.classList.remove('no');
-            statusImage.src = "Fernhillisflooded.png"; // Ensure this matches your file extension!
-            statusImage.alt = "Fern Hill Road is currently flooded";
-        } else {
-            statusText.textContent = "NO";
-            statusText.classList.add('no');
-            statusText.classList.remove('yes');
-            statusImage.src = "fernhillisnotflooded.jpg";
-            statusImage.alt = "Fern Hill Road is currently dry";
+    document.getElementById('footer-year').textContent = new Date().getFullYear();
+
+    // The YES/NO and photo are already in the HTML (flip.py writes them), so the page
+    // still answers if config.js fails. The script adds the times and fixes a mismatch
+    // left by a hand edit of config.js.
+    const cfg = (typeof CONFIG !== 'undefined') ? CONFIG : null;
+    if (!cfg) console.error('config.js did not load.');
+    const flooded = cfg ? !!cfg.isFlooded : statusText.textContent.trim() === 'YES';
+
+    // statusSince must carry its offset, e.g. 2026-03-18T10:55:00-07:00; anything else shows "unknown".
+    const sinceRaw = cfg && typeof cfg.statusSince === 'string' ? cfg.statusSince : '';
+    const since = /^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d)?([+-]\d\d:\d\d|Z)$/.test(sinceRaw) ? new Date(sinceRaw) : null;
+    const sinceValid = !!since && !isNaN(since.getTime());
+
+    function formatWhen(d) {
+        return d.toLocaleString('en-US', {
+            timeZone: TZ, weekday: 'long', month: 'long', day: 'numeric', year: 'numeric',
+            hour: 'numeric', minute: '2-digit'
+        });
+    }
+    function formatDay(d) {
+        return d.toLocaleDateString('en-US', { timeZone: TZ, weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+    }
+    // Whole calendar days between two instants, counted in Pacific time.
+    function pacificDayNumber(d) {
+        const parts = new Intl.DateTimeFormat('en-US', { timeZone: TZ, year: 'numeric', month: 'numeric', day: 'numeric' })
+            .formatToParts(d).reduce((acc, p) => { acc[p.type] = p.value; return acc; }, {});
+        return Math.floor(Date.UTC(+parts.year, +parts.month - 1, +parts.day) / 86400000);
+    }
+    const daysElapsed = sinceValid ? pacificDayNumber(new Date()) - pacificDayNumber(since) : null;
+
+    statusChanged.textContent = sinceValid ? formatWhen(since) : 'unknown';
+
+    const look = flooded
+        ? { text: 'YES', cls: 'yes', src: 'status-flooded.jpg', w: 1600, h: 1019, alt: 'Fern Hill Road under floodwater' }
+        : { text: 'NO', cls: 'no', src: 'status-dry.jpg', w: 1600, h: 1205, alt: 'Fern Hill Road, dry' };
+    statusText.textContent = look.text;
+    statusText.className = look.cls;
+    if (statusImage.getAttribute('src') !== look.src) {
+        statusImage.src = look.src;
+        statusImage.width = look.w;
+        statusImage.height = look.h;
+        statusImage.alt = look.alt;
+    }
+
+    if (sinceValid) {
+        statusSince.textContent = (flooded ? 'Flooded since ' : 'Dry since ') + formatDay(since) + '.';
+        if (daysElapsed >= 1) {
+            if (flooded) {
+                daysSince.textContent = 'Day ' + (daysElapsed + 1) + ' of this flood. The ducks are thrilled.';
+            } else {
+                daysSince.innerHTML = 'Days since this page last said YES: <strong>' + daysElapsed.toLocaleString('en-US') + '</strong>';
+            }
+            daysSince.classList.remove('hidden');
         }
-
-        updateCams();
-        setInterval(updateCams, 300000); // 5 minutes
-    } else {
-        console.error("Config file not found.");
     }
 
+    // ------------------------------------------------------------------
+    // 2. CAMS (refresh every 5 minutes while the tab is visible)
+    // ------------------------------------------------------------------
     function updateCams() {
-        const timestamp = new Date().getTime();
-        const buildUrl = (url) => {
-            if (!url) return '';
-            const separator = url.includes('?') ? '&' : '?';
-            return `${url}${separator}t=${timestamp}`;
-        };
-        if (CONFIG.cam1) document.getElementById('cam1').src = buildUrl(CONFIG.cam1);
-        if (CONFIG.cam2) document.getElementById('cam2').src = buildUrl(CONFIG.cam2);
-        if (CONFIG.cam3) document.getElementById('cam3').src = buildUrl(CONFIG.cam3);
+        if (!cfg || document.hidden) return;
+        const timestamp = Date.now();
+        const buildUrl = (url) => url + (url.includes('?') ? '&' : '?') + 't=' + timestamp;
+        ['cam1', 'cam2', 'cam3'].forEach((id) => {
+            if (cfg[id]) document.getElementById(id).src = buildUrl(cfg[id]);
+        });
     }
-
-    // --- FLOOD SIMULATOR LOGIC ---
-    const canvas = document.getElementById('gameCanvas');
-    const ctx = canvas.getContext('2d');
-    let gameRunning = false;
-    let frameCount = 0;
-    let obstacles = [];
-
-    // GAME SETTINGS
-    const roadWidth = 300;
-    const ditchSize = 60;
-    const safeZoneStart = ditchSize;
-    const safeZoneEnd = roadWidth - ditchSize;
-
-    // The Player (Car)
-    const car = { x: 130, y: 350, width: 40, height: 60 };
-
-    // Controls
-    document.getElementById('start-game-btn').addEventListener('click', startGame);
-    document.getElementById('close-game-btn').addEventListener('click', stopGame);
-    document.getElementById('quit-btn').addEventListener('click', stopGame);
-    document.getElementById('restart-btn').addEventListener('click', startGame);
-
-    // Keyboard
-    document.addEventListener('keydown', (e) => {
-        if (!gameRunning) return;
-        if (e.key === 'ArrowLeft' && car.x > 0) car.x -= 20;
-        if (e.key === 'ArrowRight' && car.x < canvas.width - car.width) car.x += 20;
+    updateCams();
+    setInterval(updateCams, 300000);
+    let hiddenAt = 0;
+    document.addEventListener('visibilitychange', () => {
+        if (document.hidden) hiddenAt = Date.now();
+        else if (Date.now() - hiddenAt > 300000) updateCams();
     });
 
-    // Touch
-    canvas.addEventListener('touchstart', (e) => {
-        if (!gameRunning) return;
-        e.preventDefault();
-        const rect = canvas.getBoundingClientRect();
-        const touchX = e.touches[0].clientX - rect.left;
-        if (touchX < canvas.width / 2) {
-            if (car.x > 0) car.x -= 20;
-        } else {
-            if (car.x < canvas.width - car.width) car.x += 20;
+    // ------------------------------------------------------------------
+    // 3. SHARING
+    // ------------------------------------------------------------------
+    async function shareOrCopy(text, noteEl) {
+        const data = { title: 'Is Fern Hill Road Flooded?', text: text, url: PAGE_URL };
+        if (navigator.share) {
+            try { await navigator.share(data); return; }
+            catch (e) { if (e && e.name === 'AbortError') return; }
         }
-    }, { passive: false });
-
-    function startGame() {
-        document.getElementById('game-container').classList.remove('hidden');
-        document.getElementById('game-over-modal').classList.add('hidden');
-        document.getElementById('start-game-btn').classList.add('hidden');
-
-        // Update instructions
-        const isMobile = window.matchMedia("(max-width: 768px)").matches;
-        document.querySelector('.game-instructions').innerHTML = isMobile
-            ? "Tap Left/Right to dodge logs.<br>Stay on the pavement."
-            : "Use Arrow Keys to dodge logs.<br>Stay on the pavement.";
-
-        // Reset
-        car.x = 130;
-        obstacles = [];
-        frameCount = 0;
-        gameRunning = true;
-        gameLoop();
-    }
-
-    function stopGame() {
-        gameRunning = false;
-        document.getElementById('game-container').classList.add('hidden');
-        document.getElementById('game-over-modal').classList.add('hidden');
-        document.getElementById('start-game-btn').classList.remove('hidden');
-    }
-
-    function triggerGameOver(reason) {
-        gameRunning = false;
-        document.getElementById('game-over-modal').classList.remove('hidden');
-
-        const deathMsg = document.getElementById('death-message');
-        const linkContainer = document.getElementById('rescue-link-container');
-
-        if (reason === 'ditch') {
-            deathMsg.innerText = "You couldn't see the edge of the road. You slid into the ditch and your car submerged.";
-            deathMsg.style.color = "cyan";
-            linkContainer.classList.remove('hidden'); // Show link
-        } else {
-            deathMsg.innerText = "You hit a submerged log and stalled your engine.";
-            deathMsg.style.color = "orange";
-            linkContainer.classList.add('hidden');
+        try {
+            await navigator.clipboard.writeText(text + ' ' + PAGE_URL);
+            if (noteEl) noteEl.textContent = 'Link copied. Paste it anywhere.';
+        } catch (e) {
+            if (noteEl) noteEl.textContent = 'Copy this link: ' + PAGE_URL;
         }
     }
+    const shareNote = document.getElementById('share-note');
+    document.getElementById('share-btn').addEventListener('click', () => {
+        const text = flooded
+            ? 'Is Fern Hill Road flooded? Yes. Live cams here:'
+            : 'Is Fern Hill Road flooded? Not right now. Live cams here:';
+        shareOrCopy(text, shareNote);
+    });
 
-    function gameLoop() {
-        if (!gameRunning) return;
+    // ------------------------------------------------------------------
+    // 4. FLOOD SIMULATOR
+    //    There is no way through. The only win is the TURN AROUND button,
+    //    and it stops working once the car starts to float (12 inches).
+    // ------------------------------------------------------------------
+    const W = 300, H = 500;
+    const ROAD_LEFT = 60, ROAD_RIGHT = 240;
+    const FLOAT_DEPTH = 12, SWEPT_DEPTH = 24;
 
-        ctx.clearRect(0, 0, canvas.width, canvas.height);
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const dpr = Math.min(window.devicePixelRatio || 1, 3);
+    canvas.width = W * dpr;
+    canvas.height = H * dpr;
+    ctx.scale(dpr, dpr);
 
-        // 1. Draw Water
-        ctx.fillStyle = "#2b3e50";
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
+    const gameContainer = document.getElementById('game-container');
+    const startBtn = document.getElementById('start-game-btn');
+    const driveBtn = document.getElementById('drive-btn');
+    const turnBtn = document.getElementById('turn-btn');
+    const instructions = document.querySelector('.game-instructions');
+    const modal = document.getElementById('game-over-modal');
 
-        // 2. Draw Ditch Markers
-        ctx.strokeStyle = "#3a4f63";
-        ctx.setLineDash([10, 20]);
-        ctx.beginPath();
-        ctx.moveTo(safeZoneStart, 0);
-        ctx.lineTo(safeZoneStart, canvas.height);
-        ctx.moveTo(safeZoneEnd, 0);
-        ctx.lineTo(safeZoneEnd, canvas.height);
-        ctx.stroke();
+    const car = { x: 130, y: 380, w: 40, h: 64, vx: 0, tilt: 0 };
+    let state = 'off'; // off | intro | playing | over
+    let t = 0, lastTs = 0, depth = 0, distance = 0;
+    let obstacles = [], ducks = [], ripples = [];
+    let nextLogAt = 0, currentDir = 1, gustTimer = 0;
+    let steer = 0; // -1 left, 0 none, 1 right
+    const keysHeld = { left: false, right: false };
+    let rafId = 0;
+    let banner = null; // { text, until }
+    let shownBanners = {};
+    let losses = 0;
 
-        // 3. Draw Car
-        ctx.fillStyle = "#d32f2f";
-        ctx.fillRect(car.x, car.y, car.width, car.height);
+    const isTouch = window.matchMedia('(pointer: coarse)').matches;
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const gameLive = document.getElementById('game-live');
 
-        // --- DITCH CHECK ---
-        if (car.x < safeZoneStart - 10 || car.x + car.width > safeZoneEnd + 10) {
-            triggerGameOver('ditch');
-            return;
-        }
+    function depthAt(time) { return 1 + time * 0.9; } // 6 in at ~5.5 s, 12 in at ~12 s, 24 in at ~25.5 s
+    function grip() { return Math.max(0, Math.min(1, 1 - (depth - 6) / 7)); } // full grip to 6 in, none by 13 in
+    function edgeVisibility() { return Math.max(0, 1 - (depth - 2) / 6); } // road edge gone by 8 in
 
-        // 4. Spawn Obstacles
-        // Changed from 50 to 70 to make them appear less frequently (easier)
-        if (frameCount % 70 === 0 && frameCount < 350) {
-            let obsWidth = 50;
-            let obsX = Math.random() * (safeZoneEnd - safeZoneStart - obsWidth) + safeZoneStart;
-            obstacles.push({ x: obsX, y: -50, width: obsWidth, height: 20, type: 'log' });
-        }
-
-        // THE TRAP: Now happens a bit later (Frame 400 instead of 300)
-        if (frameCount === 400) {
-            obstacles.push({
-                x: safeZoneStart,
-                y: -100,
-                width: safeZoneEnd - safeZoneStart,
-                height: 40,
-                type: 'trap-log'
+    function makeDucks() {
+        ducks = [];
+        for (let i = 0; i < 4; i++) {
+            const leftSide = i % 2 === 0;
+            ducks.push({
+                x: leftSide ? 12 + Math.random() * 30 : 258 + Math.random() * 30,
+                y: 60 + i * 110 + Math.random() * 40,
+                bob: Math.random() * Math.PI * 2,
+                dir: leftSide ? 1 : -1
             });
         }
+    }
 
-        // 5. Update Obstacles
-        for (let i = 0; i < obstacles.length; i++) {
-            let obs = obstacles[i];
+    function resetGame() {
+        t = 0; depth = depthAt(0); distance = 0;
+        car.x = 130; car.vx = 0; car.tilt = 0;
+        obstacles = []; ripples = [];
+        nextLogAt = 2.5; currentDir = Math.random() < 0.5 ? -1 : 1; gustTimer = 0;
+        steer = 0; keysHeld.left = keysHeld.right = false; banner = null; shownBanners = {};
+        makeDucks();
+    }
 
-            // SLOW DOWN: Changed speed from 6 to 3
-            obs.y += 3;
+    function openGame() {
+        gameContainer.classList.remove('hidden');
+        startBtn.classList.add('hidden');
+        modal.classList.add('hidden');
+        resetGame();
+        state = 'intro';
+        driveBtn.classList.remove('hidden');
+        turnBtn.disabled = false;
+        turnBtn.textContent = 'TURN AROUND';
+        instructions.innerHTML = 'Fern Hill Road is closed for high water.<br>It doesn\'t look that deep. Your call.';
+        gameLive.textContent = '';
+        document.getElementById('modal-share-note').textContent = '';
+        canvas.classList.remove('playing');
+        gameContainer.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
+        lastTs = 0;
+        cancelAnimationFrame(rafId);
+        rafId = requestAnimationFrame(loop);
+    }
 
-            ctx.fillStyle = "#5c4033";
-            ctx.fillRect(obs.x, obs.y, obs.width, obs.height);
+    function closeGame() {
+        state = 'off';
+        cancelAnimationFrame(rafId);
+        canvas.classList.remove('playing');
+        gameContainer.classList.add('hidden');
+        modal.classList.add('hidden');
+        startBtn.classList.remove('hidden');
+        startBtn.focus({ preventScroll: true });
+    }
 
-            // Collision with Log
-            if (
-                car.x < obs.x + obs.width &&
-                car.x + car.width > obs.x &&
-                car.y < obs.y + obs.height &&
-                car.height + car.y > obs.y
-            ) {
-                triggerGameOver('log');
+    function startDriving() {
+        if (state !== 'intro') return;
+        state = 'playing';
+        canvas.classList.add('playing'); // blocks page scrolling on the canvas only during a run
+        driveBtn.classList.add('hidden');
+        turnBtn.focus({ preventScroll: true });
+        instructions.innerHTML = isTouch
+            ? 'Hold the left or right side of the road to steer.<br>Stay on the pavement.'
+            : 'Hold the Left/Right arrow keys to steer.<br>Stay on the pavement.';
+    }
+
+    function showBanner(key, text) {
+        if (shownBanners[key]) return;
+        shownBanners[key] = true;
+        banner = { text: text, until: t + 3.2 };
+        gameLive.textContent = text;
+    }
+
+    // --- Controls ---
+    startBtn.addEventListener('click', openGame);
+    document.getElementById('close-game-btn').addEventListener('click', closeGame);
+    document.getElementById('quit-btn').addEventListener('click', closeGame);
+    document.getElementById('restart-btn').addEventListener('click', openGame);
+    driveBtn.addEventListener('click', startDriving);
+    turnBtn.addEventListener('click', () => {
+        if (state === 'intro') return win(true);
+        if (state === 'playing' && depth < FLOAT_DEPTH) return win(false);
+    });
+    document.getElementById('modal-signup-btn').addEventListener('click', () => {
+        closeGame();
+        document.getElementById('signup').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+    document.getElementById('modal-share-btn').addEventListener('click', () => {
+        shareOrCopy('I turned around on Fern Hill Road. Can you?', document.getElementById('modal-share-note'));
+    });
+
+    // Keyboard: the most recent arrow held wins; releasing it falls back to the other if still held.
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && state !== 'off') { closeGame(); return; }
+        if (state !== 'playing') return;
+        if (e.key === 'ArrowLeft') { keysHeld.left = true; steer = -1; e.preventDefault(); }
+        if (e.key === 'ArrowRight') { keysHeld.right = true; steer = 1; e.preventDefault(); }
+    });
+    document.addEventListener('keyup', (e) => {
+        if (e.key === 'ArrowLeft') { keysHeld.left = false; steer = keysHeld.right ? 1 : 0; }
+        if (e.key === 'ArrowRight') { keysHeld.right = false; steer = keysHeld.left ? -1 : 0; }
+    });
+
+    function pointerSteer(clientX) {
+        const rect = canvas.getBoundingClientRect();
+        steer = (clientX - rect.left) < rect.width / 2 ? -1 : 1;
+    }
+    canvas.addEventListener('touchstart', (e) => {
+        if (state !== 'playing') return;
+        e.preventDefault();
+        pointerSteer(e.touches[e.touches.length - 1].clientX);
+    }, { passive: false });
+    canvas.addEventListener('touchmove', (e) => {
+        if (state !== 'playing') return;
+        e.preventDefault();
+        pointerSteer(e.touches[e.touches.length - 1].clientX);
+    }, { passive: false });
+    // Steer by the newest finger still down; lifting one finger keeps steering with the other.
+    function touchRelease(e) {
+        if (state !== 'playing') return;
+        e.preventDefault();
+        if (e.touches.length) pointerSteer(e.touches[e.touches.length - 1].clientX);
+        else steer = 0;
+    }
+    canvas.addEventListener('touchend', touchRelease, { passive: false });
+    canvas.addEventListener('touchcancel', () => { steer = 0; });
+    canvas.addEventListener('mousedown', (e) => { if (state === 'playing') pointerSteer(e.clientX); });
+    window.addEventListener('mouseup', () => { steer = 0; });
+
+    // --- Game loop (time-based, so it runs the same on 60 Hz and 120 Hz screens) ---
+    function loop(ts) {
+        if (state === 'off') return;
+        const dt = lastTs ? Math.min(0.05, (ts - lastTs) / 1000) : 0;
+        lastTs = ts;
+        if (state === 'playing') update(dt);
+        updateDecor(dt);
+        draw();
+        if (state === 'intro' || state === 'playing') rafId = requestAnimationFrame(loop);
+    }
+
+    function update(dt) {
+        t += dt;
+        depth = depthAt(t);
+        const speed = Math.max(25, 130 - depth * 4); // px/s, slows as the water deepens
+        distance += speed * dt * 0.25;               // 4 px = 1 ft
+
+        // Depth milestones (National Weather Service numbers)
+        if (depth >= 6) showBanner('6', '6 INCHES of fast-moving water can knock over an adult');
+        if (depth >= FLOAT_DEPTH) {
+            showBanner('12', '12 INCHES of rushing water can carry away most cars');
+            turnBtn.disabled = true;
+            turnBtn.textContent = 'TOO LATE. YOU\'RE FLOATING.';
+        }
+        if (depth >= 18) showBanner('18', 'You can\'t steer. The current has you.');
+
+        // Steering loses grip as the water rises
+        const g = grip();
+        car.vx += steer * 900 * g * dt;
+        car.vx *= Math.pow(0.02, dt); // friction
+
+        // The current pushes the car sideways, harder as it gets deeper
+        gustTimer -= dt;
+        if (gustTimer <= 0) {
+            gustTimer = 1.5 + Math.random() * 2;
+            if (Math.random() < 0.3) currentDir *= -1;
+        }
+        const push = Math.max(0, depth - 4) * 3.2;
+        car.x += (car.vx + currentDir * push) * dt;
+        car.tilt = depth >= FLOAT_DEPTH ? Math.sin(t * 3) * 0.12 + currentDir * 0.08 : 0;
+
+        // Logs
+        if (t >= nextLogAt) {
+            const w = 32 + Math.random() * 22;
+            obstacles.push({ x: ROAD_LEFT + Math.random() * (ROAD_RIGHT - ROAD_LEFT - w), y: -30, w: w, h: 16, rot: (Math.random() - 0.5) * 0.4 });
+            nextLogAt = t + Math.max(1.0, 2.4 - depth * 0.05);
+        }
+        for (const o of obstacles) {
+            o.y += speed * dt * 1.2;
+            o.x += currentDir * push * 0.6 * dt;
+            o.alpha = Math.max(0.25, 1 - depth / 30); // logs get harder to see in deeper, muddier water
+        }
+        obstacles = obstacles.filter((o) => o.y < H + 40);
+
+        // Ripples
+        if (Math.random() < dt * 6) ripples.push({ x: Math.random() * W, y: -10, r: 6 + Math.random() * 10 });
+        for (const r of ripples) r.y += speed * dt * 1.2;
+        ripples = ripples.filter((r) => r.y < H + 20);
+
+        // Deaths
+        if (car.x < ROAD_LEFT - 12 || car.x + car.w > ROAD_RIGHT + 12) {
+            return lose(depth >= FLOAT_DEPTH ? 'swept' : 'ditch'); // a floating car doesn't slide off, it's carried off
+        }
+        for (const o of obstacles) {
+            if (car.x + 4 < o.x + o.w && car.x + car.w - 4 > o.x && car.y + 6 < o.y + o.h && car.y + car.h > o.y) {
+                return lose('log');
             }
         }
+        if (depth >= SWEPT_DEPTH) return lose('swept');
+    }
 
-        frameCount++;
-        requestAnimationFrame(gameLoop);
+    function updateDecor(dt) {
+        for (const d of ducks) {
+            d.bob += dt * 3;
+            if (state === 'playing') d.y += 20 * dt;
+            if (d.y > H + 20) d.y = -20;
+        }
+    }
+
+    // --- Drawing ---
+    function draw() {
+        // Water gets darker and muddier as it rises
+        const k = Math.min(1, depth / SWEPT_DEPTH);
+        ctx.fillStyle = 'rgb(' + Math.round(70 - 30 * k) + ',' + Math.round(110 - 40 * k) + ',' + Math.round(130 - 50 * k) + ')';
+        ctx.fillRect(0, 0, W, H);
+
+        // Ripples
+        ctx.strokeStyle = 'rgba(255,255,255,0.18)';
+        ctx.lineWidth = 1.5;
+        for (const r of ripples) {
+            ctx.beginPath();
+            ctx.ellipse(r.x, r.y, r.r, r.r * 0.35, 0, 0, Math.PI * 2);
+            ctx.stroke();
+        }
+
+        // Road edges and center line, fading as the water rises
+        const vis = edgeVisibility();
+        if (vis > 0) {
+            const off = (distance * 4) % 40;
+            ctx.strokeStyle = 'rgba(255,255,255,' + (0.7 * vis) + ')';
+            ctx.lineWidth = 3;
+            ctx.setLineDash([]);
+            ctx.beginPath();
+            ctx.moveTo(ROAD_LEFT, 0); ctx.lineTo(ROAD_LEFT, H);
+            ctx.moveTo(ROAD_RIGHT, 0); ctx.lineTo(ROAD_RIGHT, H);
+            ctx.stroke();
+            ctx.strokeStyle = 'rgba(240,200,40,' + (0.8 * vis) + ')';
+            ctx.setLineDash([20, 20]);
+            ctx.lineDashOffset = -off;
+            ctx.beginPath();
+            ctx.moveTo(W / 2, 0); ctx.lineTo(W / 2, H);
+            ctx.stroke();
+            ctx.setLineDash([]);
+        }
+
+        // Ducks (they love this)
+        for (const d of ducks) drawDuck(d);
+
+        // Logs
+        for (const o of obstacles) {
+            ctx.save();
+            ctx.globalAlpha = o.alpha == null ? 1 : o.alpha;
+            ctx.translate(o.x + o.w / 2, o.y + o.h / 2);
+            ctx.rotate(o.rot);
+            ctx.fillStyle = '#6b4a2f';
+            ctx.fillRect(-o.w / 2, -o.h / 2, o.w, o.h);
+            ctx.fillStyle = '#c8a27a';
+            ctx.beginPath(); ctx.ellipse(o.w / 2, 0, 4, o.h / 2, 0, 0, Math.PI * 2); ctx.fill();
+            ctx.restore();
+        }
+
+        drawCar();
+
+        // Depth gauge
+        ctx.fillStyle = 'rgba(0,0,0,0.55)';
+        ctx.fillRect(6, 8, 92, 46);
+        ctx.fillStyle = '#fff';
+        ctx.font = 'bold 12px "Courier New", monospace';
+        ctx.textAlign = 'left';
+        ctx.fillText('WATER: ' + Math.floor(depth) + ' in', 12, 26);
+        ctx.fillText('DIST: ' + Math.floor(distance) + ' ft', 12, 44);
+        const barX = W - 22, barY = 10, barH = 140;
+        ctx.fillStyle = 'rgba(0,0,0,0.55)';
+        ctx.fillRect(barX - 4, barY - 4, 20, barH + 8);
+        const fill = Math.min(1, depth / SWEPT_DEPTH) * barH;
+        ctx.fillStyle = depth >= FLOAT_DEPTH ? '#e53935' : depth >= 6 ? '#fbc02d' : '#4fc3f7';
+        ctx.fillRect(barX, barY + barH - fill, 12, fill);
+        ctx.strokeStyle = '#fff';
+        ctx.lineWidth = 1;
+        [6, 12, 24].forEach((mark) => {
+            const y = barY + barH - (mark / SWEPT_DEPTH) * barH;
+            ctx.beginPath(); ctx.moveTo(barX - 4, y); ctx.lineTo(barX + 16, y); ctx.stroke();
+        });
+
+        // Banner
+        if (banner && t < banner.until && state === 'playing') {
+            ctx.fillStyle = 'rgba(0,0,0,0.75)';
+            ctx.fillRect(0, 190, W, 50);
+            ctx.fillStyle = '#ffeb3b';
+            ctx.font = 'bold 13px "Courier New", monospace';
+            ctx.textAlign = 'center';
+            wrapText(banner.text, W / 2, 211, W - 20, 16);
+        }
+
+        // Intro card
+        if (state === 'intro') {
+            ctx.fillStyle = 'rgba(0,0,0,0.7)';
+            ctx.fillRect(20, 140, W - 40, 150);
+            ctx.fillStyle = '#fff';
+            ctx.textAlign = 'center';
+            ctx.font = 'bold 18px "Courier New", monospace';
+            ctx.fillText('ROAD CLOSED', W / 2, 172);
+            ctx.font = '13px "Courier New", monospace';
+            wrapText('HIGH WATER. The car in front of you made it. Probably.', W / 2, 200, W - 70, 17);
+            ctx.fillStyle = '#ffeb3b';
+            ctx.font = 'bold 13px "Courier New", monospace';
+            ctx.fillText('Drive in, or turn around?', W / 2, 272);
+        }
+
+    }
+
+    function drawCar() {
+        ctx.save();
+        ctx.translate(car.x + car.w / 2, car.y + car.h / 2);
+        ctx.rotate(car.tilt);
+        const w = car.w, h = car.h;
+        // Water line around the car once it's deep
+        if (depth >= 6) {
+            ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+            ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.ellipse(0, 0, w * 0.75, h * 0.62, 0, 0, Math.PI * 2); ctx.stroke();
+        }
+        ctx.fillStyle = '#d32f2f';
+        roundRect(-w / 2, -h / 2, w, h, 8); ctx.fill();
+        ctx.fillStyle = '#9fd3ff';
+        roundRect(-w / 2 + 6, -h / 2 + 10, w - 12, 14, 3); ctx.fill(); // windshield
+        roundRect(-w / 2 + 6, h / 2 - 18, w - 12, 10, 3); ctx.fill();  // rear window
+        ctx.fillStyle = '#fff59d';
+        ctx.fillRect(-w / 2 + 4, -h / 2 + 1, 8, 4); ctx.fillRect(w / 2 - 12, -h / 2 + 1, 8, 4); // headlights
+        ctx.restore();
+    }
+
+    function drawDuck(d) {
+        const bobY = Math.sin(d.bob) * 2;
+        ctx.save();
+        ctx.translate(d.x, d.y + bobY);
+        ctx.scale(d.dir, 1);
+        ctx.fillStyle = '#6d4c41';
+        ctx.beginPath(); ctx.ellipse(0, 0, 10, 6, 0, 0, Math.PI * 2); ctx.fill();   // body
+        ctx.fillStyle = '#2e7d32';
+        ctx.beginPath(); ctx.arc(8, -6, 4.5, 0, Math.PI * 2); ctx.fill();          // green head
+        ctx.fillStyle = '#ffb300';
+        ctx.beginPath(); ctx.moveTo(12, -6); ctx.lineTo(17, -5); ctx.lineTo(12, -4); ctx.fill(); // bill
+        ctx.restore();
+    }
+
+    function roundRect(x, y, w, h, r) {
+        ctx.beginPath();
+        ctx.moveTo(x + r, y);
+        ctx.arcTo(x + w, y, x + w, y + h, r);
+        ctx.arcTo(x + w, y + h, x, y + h, r);
+        ctx.arcTo(x, y + h, x, y, r);
+        ctx.arcTo(x, y, x + w, y, r);
+        ctx.closePath();
+    }
+
+    function wrapText(text, x, y, maxW, lineH) {
+        const words = text.split(' ');
+        let line = '', yy = y;
+        for (const word of words) {
+            const test = line ? line + ' ' + word : word;
+            if (ctx.measureText(test).width > maxW && line) {
+                ctx.fillText(line, x, yy);
+                line = word; yy += lineH;
+            } else {
+                line = test;
+            }
+        }
+        if (line) ctx.fillText(line, x, yy);
+    }
+
+    // --- Endings ---
+    const LOSSES = {
+        ditch: {
+            title: 'OFF THE ROAD',
+            message: 'You couldn\'t see the edge of the road. You slid into the ditch and your car submerged.',
+            color: '#4dd0e1'
+        },
+        log: {
+            title: 'STALLED',
+            message: 'You hit a log hiding under the water. Your engine stalled, and the water is still rising.',
+            color: '#ffb74d'
+        },
+        swept: {
+            title: 'SWEPT AWAY',
+            message: 'The water got deep enough to lift your car, and the current carried it off the road.',
+            color: '#ef5350'
+        }
+    };
+
+    // Both quotes are word for word from the NWS page at NWS_URL (checked Dec 14, 2026).
+    function setFact(d) {
+        const link = '<a href="' + NWS_URL + '" target="_blank">Turn Around Don\'t Drown</a>';
+        const fact = d >= FLOAT_DEPTH
+            ? { quote: 'It takes just 12 inches of rushing water to carry away most cars and just 2 feet of rushing water can carry away SUVs and trucks.',
+                source: 'National Weather Service, ' + link }
+            : { quote: 'Over half of all flood-related drownings occur when a vehicle is driven into hazardous flood water.',
+                source: 'Centers for Disease Control and Prevention, quoted by the National Weather Service, ' + link };
+        document.getElementById('modal-fact').innerHTML =
+            '<p>"' + fact.quote + '"</p><p class="fact-source">' + fact.source + '</p>';
+    }
+
+    function lose(reason) {
+        state = 'over';
+        losses++;
+        steer = 0;
+        const info = LOSSES[reason];
+        const title = document.getElementById('modal-title');
+        title.textContent = info.title;
+        title.style.color = info.color;
+        document.getElementById('modal-message').textContent = info.message;
+        document.getElementById('modal-stats').textContent =
+            'You made it ' + Math.floor(distance) + ' feet, in ' + Math.floor(depth) + ' inches of water.';
+        document.getElementById('rescue-link-container').classList.toggle('hidden', reason !== 'ditch');
+        setFact(depth);
+        document.getElementById('modal-lesson').textContent =
+            'There was never a way through. There never is. The only way to win is to turn around.';
+        const hint = document.getElementById('modal-hint');
+        hint.textContent = 'Hint: look for the yellow button.';
+        hint.classList.toggle('hidden', losses < 2);
+        document.getElementById('modal-share-btn').classList.add('hidden');
+        document.getElementById('restart-btn').textContent = 'TRY AGAIN';
+        showModal();
+    }
+
+    function win(beforeDrivingIn) {
+        state = 'over';
+        steer = 0;
+        const title = document.getElementById('modal-title');
+        title.textContent = 'YOU WIN';
+        title.style.color = '#66bb6a';
+        document.getElementById('modal-message').textContent = beforeDrivingIn
+            ? 'You turned around before you ever drove in. Perfect score. That\'s the only way to win, on this road or any other flooded one.'
+            : 'You turned around. That\'s the only way to win, on this road or any other flooded one.';
+        document.getElementById('modal-stats').textContent = beforeDrivingIn
+            ? ''
+            : 'You turned back after ' + Math.floor(distance) + ' feet, in ' + Math.floor(depth) +
+              ' inches of water. Good call. Even better: don\'t drive in at all.';
+        document.getElementById('rescue-link-container').classList.add('hidden');
+        setFact(0);
+        document.getElementById('modal-lesson').textContent = 'Turn around. Don\'t drown.';
+        document.getElementById('modal-hint').classList.add('hidden');
+        document.getElementById('modal-share-btn').classList.remove('hidden');
+        document.getElementById('restart-btn').textContent = 'PLAY AGAIN';
+        showModal();
+        if (!reduceMotion) launchConfetti();
+    }
+
+    function showModal() {
+        canvas.classList.remove('playing');
+        modal.classList.remove('hidden');
+        modal.querySelector('.modal-content').focus({ preventScroll: true });
+    }
+
+    // Confetti on its own full-screen layer, above the win screen
+    function launchConfetti() {
+        const fx = document.createElement('canvas');
+        fx.className = 'confetti-layer';
+        fx.width = window.innerWidth * dpr;
+        fx.height = window.innerHeight * dpr;
+        document.body.appendChild(fx);
+        const c2 = fx.getContext('2d');
+        c2.scale(dpr, dpr);
+        const colors = ['#e53935', '#fbc02d', '#43a047', '#1e88e5', '#ffffff'];
+        const vw = window.innerWidth, vh = window.innerHeight;
+        let bits = [];
+        for (let i = 0; i < 150; i++) {
+            bits.push({
+                x: vw / 2, y: vh * 0.45,
+                vx: (Math.random() - 0.5) * vw * 1.6, vy: -200 - Math.random() * vh * 0.9,
+                rot: Math.random() * 6, vr: (Math.random() - 0.5) * 12,
+                color: colors[i % colors.length]
+            });
+        }
+        let last = 0;
+        function frame(ts) {
+            const dt = last ? Math.min(0.05, (ts - last) / 1000) : 0;
+            last = ts;
+            c2.clearRect(0, 0, vw, vh);
+            for (const b of bits) {
+                b.x += b.vx * dt; b.y += b.vy * dt; b.vy += 900 * dt; b.vx *= Math.pow(0.4, dt); b.rot += b.vr * dt;
+                c2.save();
+                c2.translate(b.x, b.y); c2.rotate(b.rot);
+                c2.fillStyle = b.color;
+                c2.fillRect(-5, -3, 10, 6);
+                c2.restore();
+            }
+            bits = bits.filter((b) => b.y < vh + 20);
+            if (bits.length) requestAnimationFrame(frame);
+            else fx.remove();
+        }
+        requestAnimationFrame(frame);
     }
 });

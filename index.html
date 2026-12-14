@@ -2,26 +2,29 @@
 <html lang="en">
 
 <head>
-    <meta property="og:type" content="website">
-    <meta property="og:url" content="https://isfernhillflooded.newsinthegrove.com/">
-    <meta property="og:title" content="Is Fern Hill Road Flooded?">
-    <meta property="og:description"
-        content="Check the current status of Fern Hill Road in Forest Grove. Live updates and camera feeds.">
-    <meta property="og:image" content="https://isfernhillflooded.newsinthegrove.com/social-preview.jpg">
-
-    <meta name="twitter:card" content="summary_large_image">
-    <meta name="twitter:title" content="Is Fern Hill Road Flooded?">
-    <meta name="twitter:description"
-        content="Check the current status of Fern Hill Road in Forest Grove. Live updates and camera feeds.">
-    <meta name="twitter:image" content="https://isfernhillflooded.newsinthegrove.com/social-preview.jpg">
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Is Fern Hill Road Flooded?</title>
-    <link rel="stylesheet" href="style.css">
 
+    <meta property="og:type" content="website">
+    <meta property="og:url" content="https://isfernhillflooded.newsinthegrove.com/">
+    <meta property="og:title" content="Is Fern Hill Road Flooded?">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Is Fern Hill Road Flooded?">
+    <!-- STATUS-META:START  flip.py rewrites this block. Don't edit it by hand. -->
+    <meta name="description" content="Not right now. Live traffic cams of Fern Hill Road in Forest Grove, plus a driving game with exactly one way to win.">
+    <meta property="og:description" content="Not right now. Live traffic cams of Fern Hill Road in Forest Grove, plus a driving game with exactly one way to win.">
+    <meta property="og:image" content="https://isfernhillflooded.newsinthegrove.com/social-no.jpg">
+    <meta name="twitter:description" content="Not right now. Live traffic cams of Fern Hill Road in Forest Grove, plus a driving game with exactly one way to win.">
+    <meta name="twitter:image" content="https://isfernhillflooded.newsinthegrove.com/social-no.jpg">
+    <!-- STATUS-META:END -->
+
+    <link rel="stylesheet" href="style.css">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Merriweather:ital,wght@0,300;0,700;1,300&display=swap"
+    <link href="https://fonts.googleapis.com/css2?family=Merriweather:ital,wght@0,300;0,700;0,900;1,300&display=swap"
         rel="stylesheet">
 </head>
 
@@ -32,21 +35,26 @@
     </header>
 
     <main>
-        <div class="status-container">
+        <section class="status-container">
             <h1>Is Fern Hill Road Flooded?</h1>
 
-            <h2 id="status-text">NO</h2>
-
+            <!-- STATUS-BODY:START  flip.py rewrites this block. Don't edit it by hand. -->
+            <h2 id="status-text" class="no">NO</h2>
             <div class="main-image-wrapper">
-                <img id="status-image" src="fernhillisnotflooded.jpg" alt="Current road condition">
+                <img id="status-image" src="status-dry.jpg" alt="Fern Hill Road, dry" width="1600" height="1205">
             </div>
+            <!-- STATUS-BODY:END -->
+            <p id="status-since" class="status-since"></p>
+
+            <p id="days-since" class="days-since hidden"></p>
 
             <div class="meta-info">
-                <p class="timestamp">Last check: <span id="current-date"></span></p>
+                <p class="timestamp">Status last changed: <span id="status-changed"></span></p>
                 <p class="source-note">
-                    <strong>Note:</strong> This site is updated manually by a human based on alerts from <a
+                    <strong>Note:</strong> A human updates this page by hand, based on alerts from <a
                         href="https://www.washingtoncountyor.gov/lut/road-maintenance/flooding-winds"
-                        target="_blank">Washington County Land Use and Transportation</a>.
+                        target="_blank">Washington County Land Use and Transportation</a>. Check the cams below for
+                    what the road looks like right now.
                 </p>
             </div>
 
@@ -54,18 +62,35 @@
                 <p><strong>⚠️ SAFETY WARNING:</strong> Never drive into a flooded roadway. If you see water on the road,
                     turn around.</p>
             </div>
-        </div>
+
+            <button id="share-btn" class="share-btn" type="button">Share this page</button>
+            <p id="share-note" class="share-note" aria-live="polite"></p>
+        </section>
+
+        <section id="signup" class="subscribe-section">
+            <h3>Like knowing what's going on before you get there?</h3>
+            <p class="subscribe-pitch">Get News in the Grove free by email: news, events and history in Forest Grove.</p>
+            <div class="signup-embed">
+                <script src="https://cdn.jsdelivr.net/ghost/signup-form@~0.3/umd/signup-form.min.js"
+                    data-label-1="fernhill" data-background-color="#fbf8f1" data-text-color="#333333"
+                    data-button-color="#8b2222" data-button-text-color="#FFFFFF" data-title="News in the Grove"
+                    data-description="News, events and history in Forest Grove, free by email."
+                    data-icon="https://www.newsinthegrove.com/content/images/size/w192h192/size/w256h256/2025/01/NITG.png"
+                    data-site="https://www.newsinthegrove.com/" data-locale="en" async>
+                    </script>
+            </div>
+        </section>
 
         <hr class="divider">
 
-        <div class="cams-section">
+        <section class="cams-section">
             <h3>Live Traffic Cams</h3>
             <p class="small-text">Updates automatically every 5 minutes</p>
 
             <div class="cam-grid">
-                <div class="cam-box"><img id="cam1" src="" alt="Traffic Cam 1"></div>
-                <div class="cam-box"><img id="cam2" src="" alt="Traffic Cam 2"></div>
-                <div class="cam-box"><img id="cam3" src="" alt="Traffic Cam 3"></div>
+                <div class="cam-box"><img id="cam1" src="" alt="Fern Hill Road at Taylor Way, looking north"></div>
+                <div class="cam-box"><img id="cam2" src="" alt="Fern Hill Road at Taylor Way, looking south"></div>
+                <div class="cam-box"><img id="cam3" src="" alt="Fern Hill Road at Geiger Road, looking north"></div>
             </div>
 
             <div class="resource-links">
@@ -73,27 +98,35 @@
                 <a href="https://www.washingtoncountyor.gov/lut/road-maintenance/flooding-winds" target="_blank"
                     class="button-link">County Flood Information</a>
             </div>
-        </div>
+        </section>
 
         <hr class="divider">
 
-        <div class="game-launcher" style="text-align: center;">
-            <h3>Flood Simulator 2025</h3>
-            <p>Think you can make it across? (Spoiler: You can't)</p>
-            <button id="start-game-btn">PLAY SIMULATOR</button>
+        <section class="game-launcher">
+            <h3>Flood Simulator</h3>
+            <p>Think you can make it across? Give it a try. (There's exactly one way to win.)</p>
+            <button id="start-game-btn" type="button">PLAY SIMULATOR</button>
 
             <div id="game-container" class="hidden">
-                <button id="close-game-btn">X</button>
-                <canvas id="gameCanvas" width="300" height="500"></canvas>
-                <p class="game-instructions">Use Arrow Keys to dodge logs. Stay on the pavement.</p>
+                <button id="close-game-btn" type="button" aria-label="Close the game">X</button>
+                <canvas id="gameCanvas" width="300" height="500" role="img"
+                    aria-label="Flood Simulator: a red car driving into a flooded road, with logs in the water and a rising water gauge"></canvas>
+                <p id="game-live" class="sr-only" aria-live="assertive"></p>
+                <div class="game-controls">
+                    <button id="drive-btn" type="button" class="drive-btn">DRIVE IN</button>
+                    <button id="turn-btn" type="button" class="turn-btn">TURN AROUND</button>
+                </div>
+                <p class="game-instructions"></p>
             </div>
-        </div>
+        </section>
 
-        <!-- Modal -->
-        <div id="game-over-modal" class="hidden">
-            <div class="modal-content">
-                <h2 style="color: red; margin-top: 0;">YOU DIED</h2>
-                <p id="death-message"></p>
+        <!-- Game over / win screen -->
+        <div id="game-over-modal" class="hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+            <div class="modal-content" tabindex="-1">
+                <h2 id="modal-title"></h2>
+                <p id="modal-message"></p>
+                <p id="modal-stats" class="modal-stats"></p>
+                <p id="modal-share-note" class="modal-stats" aria-live="polite"></p>
 
                 <div id="rescue-link-container" class="hidden">
                     <p>Read about the last person who tried:</p>
@@ -101,23 +134,14 @@
                         target="_blank" class="pixel-link">View Story</a>
                 </div>
 
-                <button id="restart-btn">TRY AGAIN</button>
-                <button id="quit-btn">GIVE UP</button>
-            </div>
-        </div>
+                <div id="modal-fact" class="modal-fact"></div>
+                <p id="modal-lesson" class="modal-lesson"></p>
+                <p id="modal-hint" class="modal-hint hidden"></p>
 
-        <hr class="divider">
-
-        <div class="subscribe-section">
-            <h3>Stay Updated</h3>
-            <div style="height: 40vmin; min-height: 360px; width: 100%; max-width: 600px; margin: 0 auto;">
-                <script src="https://cdn.jsdelivr.net/ghost/signup-form@~0.3/umd/signup-form.min.js"
-                    data-label-1="fernhill" data-background-color="#fbf8f1" data-text-color="#333333"
-                    data-button-color="#8b2222" data-button-text-color="#FFFFFF" data-title="News in the Grove"
-                    data-description="News, events and history in Forest Grove. "
-                    data-icon="https://www.newsinthegrove.com/content/images/size/w192h192/size/w256h256/2025/01/NITG.png"
-                    data-site="https://www.newsinthegrove.com/" data-locale="en" async>
-                    </script>
+                <button id="modal-share-btn" type="button" class="hidden">SHARE YOUR WIN</button>
+                <button id="restart-btn" type="button">TRY AGAIN</button>
+                <button id="modal-signup-btn" type="button">GET NEWS IN THE GROVE BY EMAIL</button>
+                <button id="quit-btn" type="button">CLOSE</button>
             </div>
         </div>
     </main>
@@ -128,7 +152,7 @@
                 government resource. Road conditions can change rapidly. The operators of this website assume no
                 liability for decisions made based on this information.</p>
         </div>
-        <p>&copy; 2025 News in the Grove</p>
+        <p>&copy; <span id="footer-year">2026</span> News in the Grove</p>
     </footer>
 
     <script src="config.js"></script>
