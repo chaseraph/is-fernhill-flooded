@@ -529,3 +529,10 @@ canvas {
         animation: none;
     }
 }
+
+.modal-ducks {
+    font-weight: bold;
+    font-size: 1.05rem;
+    color: #ffeb3b;
+    margin: 6px 0 0;
+}

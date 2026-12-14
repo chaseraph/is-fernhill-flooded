@@ -156,6 +156,24 @@ document.addEventListener('DOMContentLoaded', () => {
     let t = 0, lastTs = 0, depth = 0, distance = 0;
     let obstacles = [], ducks = [], ripples = [];
     let roadDucks = [], feathers = [], duckPopup = null, nextDuckAt = 0; // ducks on the roadway (harmless to the car)
+    let ducksKilled = 0, lastDuckLine = -1;
+    // Chas's lines, word for word. The first duck always gets FIRST_DUCK_LINE; after that a random
+    // one from DUCK_LINES, never the same one twice in a row.
+    const FIRST_DUCK_LINE = "You monster, you've just killed a duck";
+    const DUCK_LINES = [
+        'Quack',
+        'That duck had a family',
+        'Stop running over innocent birds',
+        'Not very "feathered friends" of you',
+        'That duck was a piller of their community'
+    ];
+    function nextDuckLine() {
+        if (ducksKilled === 1) return FIRST_DUCK_LINE;
+        let i;
+        do { i = Math.floor(Math.random() * DUCK_LINES.length); } while (i === lastDuckLine);
+        lastDuckLine = i;
+        return DUCK_LINES[i];
+    }
     let nextLogAt = 0, currentDir = 1, gustTimer = 0;
     let steer = 0; // -1 left, 0 none, 1 right
     const keysHeld = { left: false, right: false };
@@ -190,7 +208,7 @@ document.addEventListener('DOMContentLoaded', () => {
         t = 0; depth = depthAt(0); distance = 0;
         car.x = 130; car.vx = 0; car.tilt = 0;
         obstacles = []; ripples = [];
-        roadDucks = []; feathers = []; duckPopup = null; nextDuckAt = 1.5;
+        roadDucks = []; feathers = []; duckPopup = null; nextDuckAt = 1.5; ducksKilled = 0; lastDuckLine = -1;
         nextLogAt = 2.5; currentDir = Math.random() < 0.5 ? -1 : 1; gustTimer = 0;
         steer = 0; keysHeld.left = keysHeld.right = false; banner = null; shownBanners = {}; sink = null;
         makeDucks();
@@ -369,8 +387,9 @@ document.addEventListener('DOMContentLoaded', () => {
             if (!d.hit && d.x + 12 > car.x && d.x - 12 < car.x + car.w && d.y + 7 > car.y && d.y - 9 < car.y + car.h) {
                 d.hit = true;
                 featherPuff(d.x, d.y);
-                duckPopup = { x: d.x, y: d.y - 80, life: 0 }; // above the puff, so the feathers show
-                gameLive.textContent = "You monster, you've just killed a duck";
+                ducksKilled++;
+                duckPopup = { x: d.x, y: d.y - 80, life: 0, text: nextDuckLine() }; // above the puff, so the feathers show
+                gameLive.textContent = duckPopup.text;
             }
         }
         roadDucks = roadDucks.filter((d) => !d.hit && d.y < H + 20);
@@ -593,7 +612,8 @@ document.addEventListener('DOMContentLoaded', () => {
             ctx.fillStyle = '#fff';
             ctx.font = 'bold 13px "Courier New", monospace';
             ctx.textAlign = 'center';
-            wrapText("You monster, you've just killed a duck", W / 2, y, W - 60, 16);
+            const oneLine = ctx.measureText(duckPopup.text).width <= W - 60;
+            wrapText(duckPopup.text, W / 2, oneLine ? y + 8 : y, W - 60, 16); // one line sits mid-box
             ctx.restore();
         }
 
@@ -729,6 +749,9 @@ document.addEventListener('DOMContentLoaded', () => {
         document.getElementById('modal-message').textContent = info.message;
         document.getElementById('modal-stats').textContent =
             'You made it ' + Math.floor(distance) + ' feet, in ' + Math.floor(depth) + ' inches of water.';
+        const ducksEl = document.getElementById('modal-ducks');
+        ducksEl.textContent = 'Ducks killed: ' + ducksKilled;
+        ducksEl.classList.remove('hidden');
         document.getElementById('rescue-link-container').classList.toggle('hidden', reason !== 'ditch');
         setFact(depth);
         document.getElementById('modal-lesson').textContent =
@@ -754,6 +777,7 @@ document.addEventListener('DOMContentLoaded', () => {
             ? ''
             : 'You turned back after ' + Math.floor(distance) + ' feet, in ' + Math.floor(depth) +
               ' inches of water. Good call. Even better: don\'t drive in at all.';
+        document.getElementById('modal-ducks').classList.add('hidden');
         document.getElementById('rescue-link-container').classList.add('hidden');
         setFact(0);
         document.getElementById('modal-lesson').textContent = 'Turn around. Don\'t drown.';
