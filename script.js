@@ -434,12 +434,6 @@ document.addEventListener('DOMContentLoaded', () => {
             ctx.lineWidth = 1.5;
             ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2); ctx.stroke();
         }
-        if (sink.t > 0.5) {
-            ctx.fillStyle = 'rgba(255,255,255,' + Math.min(0.9, (sink.t - 0.5) * 2) + ')';
-            ctx.font = 'bold 14px "Courier New", monospace';
-            ctx.textAlign = 'center';
-            ctx.fillText('glub glub', car.x + car.w / 2, car.y - 18);
-        }
     }
 
     function updateDecor(dt) {
